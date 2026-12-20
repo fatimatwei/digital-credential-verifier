@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trusted Verification Module | وحدة تحقق موثوقة</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Cairo', 'sans-serif'],
+            arabic: ['Cairo', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              950: '#090E1A',
+              900: '#0F172A',
+              800: '#1E293B',
+              700: '#334155',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    [dir="rtl"] table th,
+    [dir="rtl"] table td {
+      text-align: right;
+    }
+    [dir="ltr"] table th,
+    [dir="ltr"] table td {
+      text-align: left;
+    }
+    [dir="rtl"] table th:last-child,
+    [dir="rtl"] table td:last-child {
+      text-align: left;
+    }
+    [dir="ltr"] table th:last-child,
+    [dir="ltr"] table td:last-child {
+      text-align: right;
+    }
+    body {
+      font-family: 'Inter', 'Cairo', sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+    [dir="rtl"] body {
+      font-family: 'Cairo', 'Inter', sans-serif;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <header class="sticky top-0 z-30 bg-navy-900 text-white border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center font-bold text-sm">TV</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-base">Trusted Verification Module</span>
+            <span class="text-slate-500">·</span>
+            <span class="font-arabic font-bold text-sm text-blue-300">وحدة تحقق موثوقة</span>
+          </div>
+          <p id="api-status" class="text-xs text-slate-400">Connecting to API...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <nav class="inline-flex bg-navy-800 p-1 rounded-xl border border-slate-700">
+          <button id="tab-student" type="button" onclick="switchView('student')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition">
+            <span data-i18n="navStudent">Student Portal</span>
+          </button>
+          <button id="tab-admin" type="button" onclick="switchView('admin')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-1.5">
+            <span data-i18n="navAdmin">Admin Review</span>
+            <span id="flagged-count-badge" class="hidden px-1.5 py-0.5 rounded-full text-[11px] bg-amber-500/20 text-amber-300">0</span>
+          </button>
+        </nav>
+
+        <button id="logout-btn" type="button" onclick="logoutAdmin()" class="hidden px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-semibold text-rose-200 transition" data-i18n="logoutBtn">
+          Logout
+        </button>
+
+        <button type="button" onclick="toggleLanguage()" class="px-3 py-2 rounded-xl bg-navy-800 hover:bg-navy-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+          <span id="lang-label">العربية</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast-container" class="fixed bottom-5 end-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <section id="view-student" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm text-start">
+        <h1 class="text-lg font-bold text-slate-900" data-i18n="formTitle">Submit Credential Link</h1>
+        <p class="text-xs text-slate-500 mt-1 mb-5" data-i18n="formSubtitle">Paste a public Credly, Accredible, or Microsoft Learn URL.</p>
+
+        <form id="verify-form" onsubmit="submitCredential(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="student-id" class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="labelStudentId">Student ID *</label>
+              <input id="student-id" type="text" required dir="ltr" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="student-name" class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="labelName">Student Full Name *</label>
+              <input id="student-name" type="text" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label for="verification-url" class="block text-xs font-semibold text-slate-700" data-i18n="labelUrl">Verification URL *</label>
+              <span id="provider-pill" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200"></span>
+            </div>
+            <input id="verification-url" type="url" required dir="ltr" oninput="updateProviderPill(this.value)" placeholder="https://www.credly.com/badges/..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono text-left focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+
+          <button id="verify-submit-btn" type="submit" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition">
+            <span data-i18n="verifyBtn">Submit Credential</span>
+          </button>
+        </form>
+      </div>
+
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm min-h-[240px] flex flex-col justify-center text-start">
+        <div id="receipt-empty" class="text-center text-slate-500 text-sm space-y-1">
+          <p class="font-medium text-slate-700" data-i18n="emptyResultTitle">No submission sent yet</p>
+          <p class="text-xs" dir="auto" data-i18n="emptyResultSub">Verification results are restricted to administrators.</p>
+        </div>
+
+        <div id="receipt-box" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-emerald-800" data-i18n="receiptTitle">Submission Received</span>
+          </div>
+          <p class="text-xs text-emerald-900 leading-relaxed" dir="auto" data-i18n="receiptBody">Your credential link has been recorded and queued for admin review.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-admin" class="hidden space-y-5">
+
+      <div id="admin-login-panel" class="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4 text-start">
+        <div>
+          <h1 class="text-lg font-bold text-slate-900" data-i18n="loginTitle">Admin Sign In</h1>
+          <p class="text-xs text-slate-500 mt-1" dir="auto" data-i18n="loginSubtitle">Sign in with your administrator credentials to review submissions.</p>
+        </div>
+
+        <form id="admin-login-form" onsubmit="handleAdminLogin(event)" class="space-y-4">
+          <div>
+            <label for="admin-username" class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="labelAdminUser">Username</label>
+            <input id="admin-username" type="text" required dir="ltr" placeholder="admin" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label for="admin-password" class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="labelAdminPass">Password</label>
+            <input id="admin-password" type="password" required dir="ltr" placeholder="••••••••" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <button id="admin-login-btn" type="submit" class="w-full py-2.5 px-4 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-semibold text-sm transition" data-i18n="loginBtn">
+            Sign In
+          </button>
+        </form>
+      </div>
+
+      <div id="admin-console-panel" class="hidden space-y-5">
+        <div class="grid grid-cols-3 gap-4 text-start">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <p class="text-xs text-slate-500 font-medium" data-i18n="statTotal">Total</p>
+            <p id="stat-total" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <p class="text-xs text-slate-500 font-medium" data-i18n="statVerified">Verified</p>
+            <p id="stat-verified" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <p class="text-xs text-slate-500 font-medium" data-i18n="statFlagged">Flagged</p>
+            <p id="stat-flagged" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row gap-3">
+          <input id="search-input" type="text" oninput="renderTable()" data-i18n-placeholder="searchPlaceholder" placeholder="Search student, ID, title, or issuer..." class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <select id="status-filter" onchange="renderTable()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white">
+            <option value="ALL" data-i18n="filterAll">All Statuses</option>
+            <option value="Verified" data-i18n="statusVerified">Verified</option>
+            <option value="Flagged" data-i18n="statusFlagged">Flagged</option>
+            <option value="Rejected" data-i18n="statusRejected">Rejected</option>
+          </select>
+          <button type="button" onclick="loadSubmissions()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition" data-i18n="refreshBtn">
+            Refresh
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-start border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-3 px-4" data-i18n="colId">ID</th>
+                  <th class="py-3 px-4" data-i18n="colStudent">Student</th>
+                  <th class="py-3 px-4" data-i18n="colCredential">Credential & Issuer</th>
+                  <th class="py-3 px-4" data-i18n="colMatch">Match</th>
+                  <th class="py-3 px-4" data-i18n="colStatus">Status</th>
+                  <th class="py-3 px-4 text-end" data-i18n="colReview">Review</th>
+                </tr>
+              </thead>
+              <tbody id="submissions-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+          <div id="table-empty" class="hidden py-10 text-center text-xs text-slate-500" data-i18n="noRecords">
+            No matching records found.
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="detail-modal" class="fixed inset-0 z-40 hidden bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden text-start">
+      <div class="px-6 py-4 bg-navy-900 text-white flex items-center justify-between">
+        <div>
+          <span id="modal-sub-id" dir="ltr" class="text-xs font-mono text-blue-300">#1</span>
+          <h3 id="modal-title" class="text-base font-bold">Submission Details</h3>
+        </div>
+        <button type="button" onclick="closeModal()" class="px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-700 text-xs">✕</button>
+      </div>
+
+      <div id="modal-body" class="p-6 overflow-y-auto space-y-5 text-xs"></div>
+
+      <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <input id="admin-note-input" type="text" data-i18n-placeholder="adminNotePlaceholder" placeholder="Admin note (optional)..." class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white" />
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="setSubmissionStatus('Rejected')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold" data-i18n="btnReject">
+            Reject
+          </button>
+          <button type="button" onclick="setSubmissionStatus('Flagged')" class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold" data-i18n="btnFlag">
+            Flag
+          </button>
+          <button type="button" onclick="setSubmissionStatus('Verified')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold" data-i18n="btnVerify">
+            Verify
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOKEN_KEY = 'tvm_admin_token';
+    let allSubmissions = [];
+    let activeSubmissionId = null;
+    let currentLang = 'en';
+
+    const i18n = {
+      en: {
+        navStudent: 'Student Portal',
+        navAdmin: 'Admin Review',
+        logoutBtn: 'Logout',
+        formTitle: 'Submit Credential Link',
+        formSubtitle: 'Paste a public Credly, Accredible, or Microsoft Learn URL.',
+        labelStudentId: 'Student ID *',
+        labelName: 'Student Full Name *',
+        labelUrl: 'Verification URL *',
+        verifyBtn: 'Submit Credential',
+        verifyingBtn: 'Submitting...',
+        emptyResultTitle: 'No submission sent yet',
+        emptyResultSub: 'Verification results are restricted to administrators.',
+        receiptTitle: 'Submission Received',
+        receiptBody: 'Your credential link has been recorded and queued for admin review. Verification details are not displayed on this portal.',
+        loginTitle: 'Admin Sign In',
+        loginSubtitle: 'Sign in with your administrator credentials to review submissions.',
+        labelAdminUser: 'Username',
+        labelAdminPass: 'Password',
+        loginBtn: 'Sign In',
+        statTotal: 'Total',
+        statVerified: 'Verified',
+        statFlagged: 'Flagged',
+        searchPlaceholder: 'Search student, ID, title, or issuer...',
+        filterAll: 'All Statuses',
+        statusVerified: 'Verified',
+        statusFlagged: 'Flagged',
+        statusRejected: 'Rejected',
+        refreshBtn: 'Refresh',
+        colId: 'ID',
+        colStudent: 'Student',
+        colCredential: 'Credential & Issuer',
+        colMatch: 'Match',
+        colStatus: 'Status',
+        colReview: 'Review',
+        openBtn: 'Details',
+        noRecords: 'No matching records found.',
+        adminNotePlaceholder: 'Admin note (optional)...',
+        btnReject: 'Reject',
+        btnFlag: 'Flag',
+        btnVerify: 'Verify',
+        providerUnknown: 'Provider: Awaiting URL',
+        providerCredly: 'Provider: Credly',
+        providerAccredible: 'Provider: Accredible',
+        providerMs: 'Provider: Microsoft Learn',
+        providerUnsupported: 'Provider: Unsupported URL',
+        apiOnline: (n) => `System Online · Total Records: ${n}`,
+        apiLocked: 'Sign in as admin to view records',
+        apiOffline: (m) => `Server Unreachable (${m})`
+      },
+      ar: {
+        navStudent: 'بوابة الطالب',
+        navAdmin: 'مراجعة الطلبات',
+        logoutBtn: 'تسجيل الخروج',
+        formTitle: 'إرسال رابط الشهادة',
+        formSubtitle: 'أدخل رابط التحقق العام من Credly أو Accredible أو Microsoft Learn.',
+        labelStudentId: 'الرقم الجامعي *',
+        labelName: 'الاسم الكامل للطالب *',
+        labelUrl: 'رابط التحقق *',
+        verifyBtn: 'إرسال الشهادة',
+        verifyingBtn: 'جارٍ الإرسال...',
+        emptyResultTitle: 'لم يتم إرسال أي طلب بعد',
+        emptyResultSub: 'نتائج التحقق متاحة للمشرفين فقط.',
+        receiptTitle: 'تم استلام الطلب',
+        receiptBody: 'تم تسجيل رابط شهادتك وإضافته لقائمة المراجعة.',
+        loginTitle: 'تسجيل الدخول كمشرف',
+        loginSubtitle: 'أدخل بيانات حساب المشرف للوصول إلى الطلبات.',
+        labelAdminUser: 'اسم المستخدم',
+        labelAdminPass: 'كلمة المرور',
+        loginBtn: 'تسجيل الدخول',
+        statTotal: 'الإجمالي',
+        statVerified: 'موثّق',
+        statFlagged: 'معلّق',
+        searchPlaceholder: 'ابحث بالاسم أو الرقم الجامعي أو الشهادة أو الجهة...',
+        filterAll: 'كل الحالات',
+        statusVerified: 'موثّق',
+        statusFlagged: 'معلّق',
+        statusRejected: 'مرفوض',
+        refreshBtn: 'تحديث',
+        colId: 'الرقم',
+        colStudent: 'الطالب',
+        colCredential: 'الشهادة والجهة المانحة',
+        colMatch: 'التطابق',
+        colStatus: 'الحالة',
+        colReview: 'مراجعة',
+        openBtn: 'تفاصيل',
+        noRecords: 'لا توجد طلبات مطابقة.',
+        adminNotePlaceholder: 'ملاحظة المشرف (اختياري)...',
+        btnReject: 'رفض',
+        btnFlag: 'تعليق للمراجعة',
+        btnVerify: 'اعتماد',
+        providerUnknown: 'المنصة: بانتظار الرابط',
+        providerCredly: 'المنصة: Credly',
+        providerAccredible: 'المنصة: Accredible',
+        providerMs: 'المنصة: Microsoft Learn',
+        providerUnsupported: 'المنصة: رابط غير مدعوم',
+        apiOnline: (n) => `النظام متصل · إجمالي السجلات: ${n}`,
+        apiLocked: 'سجّل الدخول كمشرف لعرض السجلات',
+        apiOffline: (m) => `تعذّر الاتصال بالخادم (${m})`
+      }
+    };
+
+    const reasonLabels = {
+      en: {
+        INVALID_URL: 'Invalid URL format',
+        UNSUPPORTED_PROVIDER: 'Unsupported credential provider',
+        LINK_UNREACHABLE: 'Credential link could not be reached',
+        PRIVATE_OR_MISSING_HTTP_401: 'Unauthorized or private link (HTTP 401)',
+        PRIVATE_OR_MISSING_HTTP_403: 'Access forbidden or private link (HTTP 403)',
+        PRIVATE_OR_MISSING_HTTP_404: 'Private or missing link (HTTP 404)',
+        ACCREDIBLE_DYNAMIC_PAGE_NEEDS_REVIEW: 'Accredible page requires manual review',
+        RECIPIENT_NOT_FOUND: 'Recipient name could not be found',
+        ISSUER_NOT_APPROVED_OR_UNKNOWN: 'Issuer is not approved or unknown',
+        CREDENTIAL_EXPIRED: 'Credential has expired',
+        DUPLICATE_VERIFIED_CREDENTIAL: 'Duplicate verified credential',
+        MANUAL_REVIEW: 'Manual review required',
+      },
+      ar: {
+        INVALID_URL: 'صيغة الرابط غير صالحة',
+        UNSUPPORTED_PROVIDER: 'منصة الشهادة غير مدعومة',
+        LINK_UNREACHABLE: 'تعذّر الوصول إلى رابط الشهادة',
+        PRIVATE_OR_MISSING_HTTP_401: 'يتطلب صلاحية أو رابط خاص (HTTP 401)',
+        PRIVATE_OR_MISSING_HTTP_403: 'الوصول مرفوض أو الرابط خاص (HTTP 403)',
+        PRIVATE_OR_MISSING_HTTP_404: 'الرابط خاص أو غير موجود (HTTP 404)',
+        ACCREDIBLE_DYNAMIC_PAGE_NEEDS_REVIEW: 'صفحة Accredible تحتاج مراجعة يدوية',
+        RECIPIENT_NOT_FOUND: 'تعذّر استخراج اسم المستلم',
+        ISSUER_NOT_APPROVED_OR_UNKNOWN: 'الجهة المانحة غير معتمدة أو غير معروفة',
+        CREDENTIAL_EXPIRED: 'الشهادة منتهية الصلاحية',
+        DUPLICATE_VERIFIED_CREDENTIAL: 'شهادة مكررة ومعتمدة مسبقاً',
+        MANUAL_REVIEW: 'تحتاج إلى مراجعة يدوية',
+      },
+    };
+
+
+    function mapSingleReason(code) {
+      const trimmed = (code || '').trim();
+      if (!trimmed) return '';
+
+      const exact = reasonLabels[currentLang]?.[trimmed];
+      if (exact) return exact;
+
+      if (trimmed.startsWith('HTTP_ERROR_')) {
+        const httpCode = trimmed.slice('HTTP_ERROR_'.length);
+        return currentLang === 'ar'
+          ? `الصفحة أعادت خطأ خادم (HTTP ${httpCode})`
+          : `Credential page returned an HTTP error (HTTP ${httpCode})`;
+      }
+
+      if (trimmed.startsWith('NAME_MISMATCH_')) {
+        const sim = trimmed.slice('NAME_MISMATCH_'.length);
+        return currentLang === 'ar'
+          ? `عدم تطابق اسم المستلم بالحد المطلوب (${sim}%)`
+          : `Recipient name similarity is below threshold (${sim}%)`;
+      }
+
+      return trimmed;
+    }
+
+    const auditActionLabels = {
+      en: {
+        AUTO_VERIFY: 'Automatic verification',
+        DUPLICATE_BLOCKED: 'Duplicate blocked',
+        ADMIN_STATUS_UPDATE: 'Admin status update',
+      },
+      ar: {
+        AUTO_VERIFY: 'فحص تلقائي',
+        DUPLICATE_BLOCKED: 'حظر شهادة مكررة',
+        ADMIN_STATUS_UPDATE: 'تعديل الحالة من المشرف',
+      },
+    };
+
+    function reasonTextOnly(reason) {
+      if (!reason) return '—';
+      const parts = String(reason)
+        .split(',')
+        .map(p => mapSingleReason(p))
+        .filter(Boolean);
+      const unique = [...new Set(parts)];
+      return unique.length ? unique.join(' · ') : '—';
+    }
+
+    function formatAuditEntry(log) {
+      const actionMap = auditActionLabels[currentLang] || auditActionLabels.en;
+      const actionText = actionMap[log.action] || log.action;
+
+      let details = log.details || '';
+      const replacements = currentLang === 'ar'
+  ? [
+      ['Credential is already verified for another submission.', 'الشهادة معتمدة مسبقاً لطلب آخر'],
+      ['status=Verified', 'الحالة: موثّق'],
+      ['status=Flagged', 'الحالة: معلّق'],
+      ['status=Rejected', 'الحالة: مرفوض'],
+      ['note=', 'ملاحظة: '],
+    ]
+  : [
+      ['status=Verified', 'Status: Verified'],
+      ['status=Flagged', 'Status: Flagged'],
+      ['status=Rejected', 'Status: Rejected'],
+      ['note=', 'Note: '],
+    ];
+    
+      for (const [from, to] of replacements) {
+        details = details.split(from).join(to);
+      }
+
+      return details ? `${actionText} — ${details}` : actionText;
+    }
+
+    function getToken() {
+      return sessionStorage.getItem(TOKEN_KEY);
+    }
+
+    function setToken(token) {
+      if (token) sessionStorage.setItem(TOKEN_KEY, token);
+      else sessionStorage.removeItem(TOKEN_KEY);
+      syncAdminVisibility();
+    }
+
+    function authHeaders() {
+      const token = getToken();
+      return token ? { Authorization: `Bearer ${token}` } : {};
+    }
+
+    function syncAdminVisibility() {
+      const loggedIn = Boolean(getToken());
+      document.getElementById('admin-login-panel').classList.toggle('hidden', loggedIn);
+      document.getElementById('admin-console-panel').classList.toggle('hidden', !loggedIn);
+      document.getElementById('logout-btn').classList.toggle('hidden', !loggedIn);
+
+      const badge = document.getElementById('flagged-count-badge');
+      badge.classList.toggle('hidden', !loggedIn);
+      if (!loggedIn) {
+        badge.textContent = '0';
+      }
+    }
+
+    function applyTranslations() {
+      const dict = i18n[currentLang];
+      document.documentElement.lang = currentLang;
+      document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+      document.getElementById('lang-label').textContent = currentLang === 'en' ? 'العربية' : 'English';
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (typeof dict[key] === 'string') el.textContent = dict[key];
+      });
+
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (typeof dict[key] === 'string') el.placeholder = dict[key];
+      });
+
+      updateProviderPill(document.getElementById('verification-url').value);
+      checkHealth();
+      renderTable();
+      if (activeSubmissionId && !document.getElementById('detail-modal').classList.contains('hidden')) {
+        openSubmissionModal(activeSubmissionId);
+      }
+    }
+
+    function toggleLanguage() {
+      currentLang = currentLang === 'en' ? 'ar' : 'en';
+      applyTranslations();
+    }
+
+    function switchView(view) {
+      const isStudent = view === 'student';
+      document.getElementById('view-student').classList.toggle('hidden', !isStudent);
+      document.getElementById('view-admin').classList.toggle('hidden', isStudent);
+      document.getElementById('tab-student').className = isStudent
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+      document.getElementById('tab-admin').className = !isStudent
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition flex items-center gap-1.5'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-1.5';
+
+      syncAdminVisibility();
+      if (!isStudent && getToken()) {
+        loadSubmissions();
+      }
+    }
+
+    async function handleAdminLogin(e) {
+      e.preventDefault();
+      const btn = document.getElementById('admin-login-btn');
+      btn.disabled = true;
+
+      const body = {
+        username: document.getElementById('admin-username').value.trim(),
+        password: document.getElementById('admin-password').value,
+      };
+
+      try {
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+        setToken(data.access_token);
+        document.getElementById('admin-password').value = '';
+        await loadSubmissions();
+        showToast(currentLang === 'ar' ? 'تم تسجيل دخول المشرف' : 'Signed in as admin', 'success');
+      } catch (err) {
+        showToast(err.message, 'warning');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function logoutAdmin() {
+      setToken(null);
+      allSubmissions = [];
+      document.getElementById('stat-total').textContent = '0';
+      document.getElementById('stat-verified').textContent = '0';
+      document.getElementById('stat-flagged').textContent = '0';
+      closeModal();
+      checkHealth();
+      showToast(currentLang === 'ar' ? 'تم تسجيل الخروج' : 'Logged out', 'info');
+    }
+
+    function detectProviderText(url) {
+      const d = i18n[currentLang];
+      const u = (url || '').trim().toLowerCase();
+      if (!u) return d.providerUnknown;
+      if (u.includes('credly.com')) return d.providerCredly;
+      if (u.includes('credential.net') || u.includes('accredible.com')) return d.providerAccredible;
+      if (u.includes('learn.microsoft.com')) return d.providerMs;
+      return d.providerUnsupported;
+    }
+
+    function updateProviderPill(val) {
+      document.getElementById('provider-pill').textContent = detectProviderText(val);
+    }
+
+    async function checkHealth() {
+      const d = i18n[currentLang];
+      const el = document.getElementById('api-status');
+      try {
+        const res = await fetch('/api/health');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        el.textContent = getToken()
+          ? d.apiOnline(data.total_submissions ?? 0)
+          : d.apiLocked;
+      } catch (err) {
+        el.textContent = d.apiOffline(err.message);
+      }
+    }
+
+    async function loadSubmissions() {
+      if (!getToken()) return;
+      try {
+        const res = await fetch('/api/submissions', {
+          headers: { ...authHeaders() },
+        });
+        if (res.status === 401) {
+          setToken(null);
+          showToast(currentLang === 'ar' ? 'انتهت الجلسة، أعد تسجيل الدخول' : 'Session expired, please sign in again', 'warning');
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        allSubmissions = await res.json();
+        updateStats();
+        renderTable();
+        checkHealth();
+      } catch (err) {
+        showToast(err.message, 'warning');
+      }
+    }
+
+    function updateStats() {
+      const total = allSubmissions.length;
+      const verified = allSubmissions.filter(s => s.status === 'Verified').length;
+      const flagged = allSubmissions.filter(s => s.status === 'Flagged').length;
+      document.getElementById('stat-total').textContent = total;
+      document.getElementById('stat-verified').textContent = verified;
+      document.getElementById('stat-flagged').textContent = flagged;
+      document.getElementById('flagged-count-badge').textContent = flagged;
+    }
+
+    function renderTable() {
+      const d = i18n[currentLang];
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const status = document.getElementById('status-filter').value;
+      const rows = allSubmissions.filter(s => {
+        const matchStatus = status === 'ALL' || s.status === status;
+        const matchText = !q ||
+          String(s.id).includes(q) ||
+          (s.student_name || '').toLowerCase().includes(q) ||
+          (s.student_id || '').toLowerCase().includes(q) ||
+          (s.official_title || '').toLowerCase().includes(q) ||
+          (s.official_issuer || '').toLowerCase().includes(q);
+        return matchStatus && matchText;
+      });
+
+      const tbody = document.getElementById('submissions-tbody');
+      const empty = document.getElementById('table-empty');
+      if (!rows.length) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      tbody.innerHTML = rows.map(s => `
+        <tr onclick="openSubmissionModal(${s.id})" class="hover:bg-slate-50 cursor-pointer transition align-top">
+          <td class="py-3 px-4 font-mono text-xs text-slate-500 whitespace-nowrap" dir="ltr">#${s.id}</td>
+          <td class="py-3 px-4">
+            <div class="font-semibold text-slate-900" dir="auto">${esc(s.student_name)}</div>
+            <div class="text-xs font-mono text-slate-500 mt-0.5" dir="ltr">${esc(s.student_id)}</div>
+          </td>
+          <td class="py-3 px-4">
+            <div class="font-medium text-slate-800" dir="auto">${esc(s.official_title || '—')}</div>
+            <div class="text-xs text-slate-500 mt-0.5" dir="auto">${esc(s.provider)} · ${esc(s.official_issuer || '—')}</div>
+          </td>
+          <td class="py-3 px-4 text-xs font-semibold whitespace-nowrap" dir="ltr">${s.name_similarity ?? 0}%</td>
+          <td class="py-3 px-4 whitespace-nowrap">${badgeHtml(s.status)}</td>
+          <td class="py-3 px-4 whitespace-nowrap">
+            <button type="button" class="px-3 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold">${d.openBtn}</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function submitCredential(e) {
+      e.preventDefault();
+      const d = i18n[currentLang];
+      const btn = document.getElementById('verify-submit-btn');
+      btn.disabled = true;
+      btn.textContent = d.verifyingBtn;
+
+      const payload = {
+        student_id: document.getElementById('student-id').value.trim(),
+        student_name: document.getElementById('student-name').value.trim(),
+        verification_url: document.getElementById('verification-url').value.trim(),
+      };
+
+      try {
+        const res = await fetch('/api/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+        document.getElementById('receipt-empty').classList.add('hidden');
+        document.getElementById('receipt-box').classList.remove('hidden');
+
+        document.getElementById('verify-form').reset();
+        updateProviderPill('');
+        checkHealth();
+        if (getToken()) await loadSubmissions();
+        showToast(currentLang === 'ar' ? 'تم استلام الطلب' : 'Submission received', 'success');
+      } catch (err) {
+        showToast(err.message, 'warning');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<span data-i18n="verifyBtn">${d.verifyBtn}</span>`;
+      }
+    }
+    
+    function resetReceiptNotice() {
+      const receiptBox = document.getElementById('receipt-box');
+      if (receiptBox && !receiptBox.classList.contains('hidden')) {
+        receiptBox.classList.add('hidden');
+        document.getElementById('receipt-empty').classList.remove('hidden');
+      }
+    }
+
+    async function openSubmissionModal(id) {
+      if (!getToken()) return;
+      activeSubmissionId = id;
+      const sub = allSubmissions.find(s => s.id === id);
+      if (!sub) return;
+
+      document.getElementById('modal-sub-id').textContent = `#${sub.id}`;
+      document.getElementById('modal-title').innerHTML = `<bdi dir="ltr">${esc(sub.student_name)}</bdi> — ${esc(statusLabel(sub.status))}`;
+      document.getElementById('admin-note-input').value = '';
+
+      let logs = [];
+      try {
+        const r = await fetch(`/api/submissions/${id}/logs`, {
+          headers: { ...authHeaders() },
+        });
+        if (r.ok) logs = await r.json();
+      } catch (_) {}
+
+      const rawJson = typeof sub.raw_payload === 'string' ? sub.raw_payload : JSON.stringify(sub.raw_payload || {}, null, 2);
+
+      document.getElementById('modal-body').innerHTML = `
+        <div class="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div><span class="text-slate-500">${currentLang === 'ar' ? 'الرقم الجامعي:' : 'Student ID:'}</span> <strong dir="ltr">${esc(sub.student_id)}</strong></div>
+          <div><span class="text-slate-500">${currentLang === 'ar' ? 'المنصة:' : 'Provider:'}</span> <strong dir="auto">${esc(sub.provider)}</strong></div>
+          <div><span class="text-slate-500">${currentLang === 'ar' ? 'المستلم:' : 'Recipient:'}</span> <strong dir="auto">${esc(sub.official_recipient || '—')}</strong> <span dir="ltr">(${sub.name_similarity ?? 0}%)</span></div>
+          <div><span class="text-slate-500">${currentLang === 'ar' ? 'الجهة المانحة:' : 'Issuer:'}</span> <strong dir="auto">${esc(sub.official_issuer || '—')}</strong></div>
+          <div class="col-span-2">
+            <div>
+              <span class="text-slate-500">${currentLang === 'ar' ? 'السبب:' : 'Reason:'}</span>
+              <strong dir="auto">${esc(reasonTextOnly(sub.flag_reason))}</strong>
+            </div>
+            ${sub.flag_reason ? `
+              <div class="text-[11px] font-mono text-slate-400 mt-0.5" dir="ltr">
+                ${currentLang === 'ar' ? 'المرجع:' : 'Code:'} ${esc(sub.flag_reason)}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+
+        <div>
+          <h4 class="font-bold text-slate-700 mb-1.5">${currentLang === 'ar' ? 'سجل التدقيق' : 'Audit Logs'}</h4>
+          <div class="space-y-1.5">
+            ${logs.length ? logs.map(l => `
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <div class="font-semibold" dir="auto">${esc(formatAuditEntry(l))}</div>
+                <div class="text-[11px] text-slate-400" dir="ltr">${esc(l.created_at || '')}</div>
+              </div>
+            `).join('') : `<div class="text-slate-400">${currentLang === 'ar' ? 'لا توجد سجلات تدقيق.' : 'No audit entries.'}</div>`}
+          </div>
+        </div>
+
+        <div>
+          <h4 class="font-bold text-slate-700 mb-1.5">${currentLang === 'ar' ? 'البيانات الخام (JSON)' : 'Raw Metadata Payload'}</h4>
+          <pre dir="ltr" class="p-3.5 rounded-xl bg-navy-950 text-emerald-300 text-[11px] font-mono overflow-x-auto text-left">${esc(rawJson)}</pre>
+        </div>
+      `;
+
+      document.getElementById('detail-modal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('detail-modal').classList.add('hidden');
+      activeSubmissionId = null;
+    }
+
+    async function setSubmissionStatus(status) {
+      if (!activeSubmissionId || !getToken()) return;
+      const note = document.getElementById('admin-note-input').value.trim();
+      try {
+        const res = await fetch(`/api/submissions/${activeSubmissionId}/status`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders(),
+          },
+          body: JSON.stringify({ status, note: note || null }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        await loadSubmissions();
+        await openSubmissionModal(activeSubmissionId);
+        showToast(`#${activeSubmissionId} → ${statusLabel(status)}`, 'success');
+      } catch (err) {
+        showToast(err.message, 'warning');
+      }
+    }
+
+    function statusLabel(status) {
+      const d = i18n[currentLang];
+      if (status === 'Verified') return d.statusVerified;
+      if (status === 'Flagged') return d.statusFlagged;
+      return d.statusRejected;
+    }
+
+    function badgeHtml(status) {
+      const label = statusLabel(status);
+      if (status === 'Verified') return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">${label}</span>`;
+      if (status === 'Flagged') return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">${label}</span>`;
+      return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">${label}</span>`;
+    }
+
+    function esc(v) {
+      if (v === null || v === undefined) return '';
+      return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toast-container');
+      const d = document.createElement('div');
+      const border = type === 'success' ? 'border-emerald-500' : type === 'warning' ? 'border-amber-500' : 'border-blue-500';
+      d.className = `pointer-events-auto px-4 py-2.5 rounded-xl bg-navy-900 text-white border-s-4 ${border} shadow-lg text-xs font-medium`;
+      d.setAttribute('dir', 'auto');
+      d.textContent = msg;
+      c.appendChild(d);
+      setTimeout(() => d.remove(), 3000);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const verifyForm = document.getElementById('verify-form');
+      if (verifyForm) {
+        verifyForm.addEventListener('focusin', resetReceiptNotice);
+        verifyForm.addEventListener('input', resetReceiptNotice);
+      }
+
+      syncAdminVisibility();
+      updateProviderPill('');
+      checkHealth();
+      if (getToken()) loadSubmissions();
+    });
+  </script>
+</body>
+</html>
