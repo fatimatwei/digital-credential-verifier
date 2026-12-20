@@ -15,6 +15,9 @@ from pydantic import BaseModel
 
 from database import get_connection, init_db
 from verifier import reason_message, verify_credential_url
+from dotenv import load_dotenv
+
+load_dotenv()
 
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.environ["ADMIN_PASSWORD"]

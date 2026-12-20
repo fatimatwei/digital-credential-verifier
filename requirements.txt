@@ -5,3 +5,4 @@ httpx
 beautifulsoup4
 rapidfuzz
 playwright
+python-dotenv
