@@ -1,4 +1,4 @@
-# Trusted Verification Module | وحدة تحقق موثوقة
+# Digital Credential Verifier | نظام التحقق من الشهادات الرقمية
 
 A FastAPI web application for submitting and verifying digital credentials from **Credly**, **Accredible**, and **Microsoft Learn**, with a bilingual (English/Arabic) student submission portal and an admin review dashboard.
 
