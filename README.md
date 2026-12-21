@@ -12,8 +12,15 @@ A FastAPI web application for submitting and verifying digital credentials from 
 
 ## How Verification Works
 - Only `https://` links are accepted.
-- Credly and Accredible links are checked automatically. A link is marked **Verified** only if all checks pass; otherwise it goes to an admin.
+- Credly and Accredible links are checked automatically. A link is marked **Verified** only if all checks pass. Missing pages (404) are **Rejected**, and other problems are **Flagged** for admin review.
 - Microsoft Learn links should be reviewed manually by an admin. The student's Learn profile must be public.
+
+## Known Limitations
+- The app does not prove that a badge belongs to the person submitting it, because students type their own name and ID.
+- Name matching can flag correct names with spelling differences, and ignores word order.
+- There is no rate limiting on submissions or admin login.
+- Credential pages and endpoints can change, which may break automatic checks.
+- This project is meant for local use and is not hardened for production.
 
 ## Setup & Running Locally
 
