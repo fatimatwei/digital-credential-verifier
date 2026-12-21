@@ -4,9 +4,16 @@ A FastAPI web application for submitting and verifying digital credentials from 
 
 ## Features
 - **Student Portal:** Submit a student ID, full name, and public credential URL for verification.
-- **Automated Checks:** Extracts recipient name, credential title, issuer, and expiration date using HTTP metadata parsing (and headless Chromium via Playwright for dynamic Accredible pages).
+
+- **Automated Checks:** Checks recipient name, issuer and expiration date for Credly and Accredible (using headless Chromium via Playwright for Accredible pages).
+
 - **Duplicate Prevention:** Uses SQLite with a partial unique index to flag duplicate verified credentials.
 - **Admin Dashboard:** Protected by token-based login to review submissions, inspect audit logs and raw metadata, and update statuses (`Verified`, `Flagged`, `Rejected`).
+
+## How Verification Works
+- Only `https://` links are accepted.
+- Credly and Accredible links are checked automatically. A link is marked **Verified** only if all checks pass; otherwise it goes to an admin.
+- Microsoft Learn links should be reviewed manually by an admin. The student's Learn profile must be public.
 
 ## Setup & Running Locally
 

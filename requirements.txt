@@ -1,8 +1,8 @@
-fastapi
-uvicorn
-pydantic
-httpx
-beautifulsoup4
-rapidfuzz
-playwright
-python-dotenv
+beautifulsoup4==4.15.0
+fastapi==0.161.1
+httpx==0.29.0
+playwright==1.66.0
+pydantic==2.14.1
+python-dotenv==1.2.4
+RapidFuzz==4.0.0
+uvicorn==0.54.0

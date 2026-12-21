@@ -186,10 +186,15 @@
           <input id="search-input" type="text" oninput="renderTable()" data-i18n-placeholder="searchPlaceholder" placeholder="Search student, ID, title, or issuer..." class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
           <select id="status-filter" onchange="renderTable()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white">
             <option value="ALL" data-i18n="filterAll">All Statuses</option>
+            <option value="Pending" data-i18n="statusPending">Pending</option>
             <option value="Verified" data-i18n="statusVerified">Verified</option>
             <option value="Flagged" data-i18n="statusFlagged">Flagged</option>
             <option value="Rejected" data-i18n="statusRejected">Rejected</option>
           </select>
+          <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer select-none whitespace-nowrap">
+            <input id="include-archived-toggle" type="checkbox" onchange="loadSubmissions()" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+            <span data-i18n="includeArchived">Include archived</span>
+          </label>
           <button type="button" onclick="loadSubmissions()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition" data-i18n="refreshBtn">
             Refresh
           </button>
@@ -234,7 +239,13 @@
 
       <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <input id="admin-note-input" type="text" data-i18n-placeholder="adminNotePlaceholder" placeholder="Admin note (optional)..." class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white" />
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="reverify-btn" type="button" onclick="reverifySubmission()" class="px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-semibold" data-i18n="btnReverify">
+            Re-verify
+          </button>
+          <button id="archive-toggle-btn" type="button" onclick="toggleArchiveSubmission()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold" data-i18n="btnArchive">
+            Archive
+          </button>
           <button type="button" onclick="setSubmissionStatus('Rejected')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold" data-i18n="btnReject">
             Reject
           </button>
@@ -254,6 +265,11 @@
     let allSubmissions = [];
     let activeSubmissionId = null;
     let currentLang = 'en';
+    let auditLogsCache = new Map();
+    let modalFetchSeq = 0;
+    let pollTimerId = null;
+    let isPolling = false;
+    const watchedPendingIds = new Set();
 
     const i18n = {
       en: {
@@ -284,6 +300,12 @@
         statusVerified: 'Verified',
         statusFlagged: 'Flagged',
         statusRejected: 'Rejected',
+        statusPending: 'Pending',
+        includeArchived: 'Include archived',
+        archivedBadge: 'Archived',
+        btnReverify: 'Re-verify',
+        btnArchive: 'Archive',
+        btnRestore: 'Restore',
         refreshBtn: 'Refresh',
         colId: 'ID',
         colStudent: 'Student',
@@ -329,6 +351,12 @@
         statTotal: 'الإجمالي',
         statVerified: 'موثّق',
         statFlagged: 'معلّق',
+        statusPending: 'قيد التحقق',
+        includeArchived: 'تضمين المؤرشفة',
+        archivedBadge: 'مؤرشف',
+        btnReverify: 'إعادة التحقق',
+        btnArchive: 'أرشفة',
+        btnRestore: 'استعادة',
         searchPlaceholder: 'ابحث بالاسم أو الرقم الجامعي أو الشهادة أو الجهة...',
         filterAll: 'كل الحالات',
         statusVerified: 'موثّق',
@@ -361,6 +389,10 @@
     const reasonLabels = {
       en: {
         INVALID_URL: 'Invalid URL format',
+        UNSAFE_REDIRECT: 'Link redirected away from the provider',
+        EXPIRY_UNCHECKED: 'Expiry date could not be checked',
+        CREDENTIAL_REVOKED: 'Credential was revoked',
+        VERIFICATION_ERROR: 'Verification failed unexpectedly',
         UNSUPPORTED_PROVIDER: 'Unsupported credential provider',
         LINK_UNREACHABLE: 'Credential link could not be reached',
         PRIVATE_OR_MISSING_HTTP_401: 'Unauthorized or private link (HTTP 401)',
@@ -372,9 +404,14 @@
         CREDENTIAL_EXPIRED: 'Credential has expired',
         DUPLICATE_VERIFIED_CREDENTIAL: 'Duplicate verified credential',
         MANUAL_REVIEW: 'Manual review required',
+        VERIFICATION_INTERRUPTED: 'Background verification was interrupted before completion',
       },
       ar: {
         INVALID_URL: 'صيغة الرابط غير صالحة',
+        UNSAFE_REDIRECT: 'تم تحويل الرابط إلى خارج منصة الشهادة',
+        EXPIRY_UNCHECKED: 'تعذّر التحقق من تاريخ الانتهاء',
+        CREDENTIAL_REVOKED: 'تم إلغاء الشهادة',
+        VERIFICATION_ERROR: 'فشل الفحص بسبب خطأ غير متوقع',
         UNSUPPORTED_PROVIDER: 'منصة الشهادة غير مدعومة',
         LINK_UNREACHABLE: 'تعذّر الوصول إلى رابط الشهادة',
         PRIVATE_OR_MISSING_HTTP_401: 'يتطلب صلاحية أو رابط خاص (HTTP 401)',
@@ -386,6 +423,7 @@
         CREDENTIAL_EXPIRED: 'الشهادة منتهية الصلاحية',
         DUPLICATE_VERIFIED_CREDENTIAL: 'شهادة مكررة ومعتمدة مسبقاً',
         MANUAL_REVIEW: 'تحتاج إلى مراجعة يدوية',
+        VERIFICATION_INTERRUPTED: 'تمت مقاطعة الفحص التلقائي قبل اكتماله',
       },
     };
 
@@ -419,13 +457,37 @@
         AUTO_VERIFY: 'Automatic verification',
         DUPLICATE_BLOCKED: 'Duplicate blocked',
         ADMIN_STATUS_UPDATE: 'Admin status update',
+        QUEUED: 'Queued',
+        REVERIFY_QUEUED: 'Re-verify queued',
+        ARCHIVED: 'Archived',
+        RESTORED: 'Restored',
+        VERIFICATION_INTERRUPTED: 'Verification interrupted',
       },
       ar: {
         AUTO_VERIFY: 'فحص تلقائي',
         DUPLICATE_BLOCKED: 'حظر شهادة مكررة',
         ADMIN_STATUS_UPDATE: 'تعديل الحالة من المشرف',
+        QUEUED: 'في الانتظار',
+        REVERIFY_QUEUED: 'إعادة فحص مجدولة',
+        ARCHIVED: 'تمت الأرشفة',
+        RESTORED: 'تمت الاستعادة',
+        VERIFICATION_INTERRUPTED: 'انقطاع الفحص',
       },
     };
+
+    function formatTimestamp(ts) {
+      if (!ts) return '';
+      const raw = String(ts).trim();
+      const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(raw)
+        ? `${raw.replace(' ', 'T')}Z`
+        : raw;
+      const date = new Date(normalized);
+      if (Number.isNaN(date.getTime())) return raw;
+      return new Intl.DateTimeFormat(currentLang === 'ar' ? 'ar-JO' : 'en-GB', {
+        dateStyle: 'medium',
+        timeStyle: 'medium',
+      }).format(date);
+    }
 
     function reasonTextOnly(reason) {
       if (!reason) return '—';
@@ -436,29 +498,42 @@
       const unique = [...new Set(parts)];
       return unique.length ? unique.join(' · ') : '—';
     }
-
+    
     function formatAuditEntry(log) {
       const actionMap = auditActionLabels[currentLang] || auditActionLabels.en;
       const actionText = actionMap[log.action] || log.action;
 
       let details = log.details || '';
-      const replacements = currentLang === 'ar'
-  ? [
-      ['Credential is already verified for another submission.', 'الشهادة معتمدة مسبقاً لطلب آخر'],
-      ['status=Verified', 'الحالة: موثّق'],
-      ['status=Flagged', 'الحالة: معلّق'],
-      ['status=Rejected', 'الحالة: مرفوض'],
-      ['note=', 'ملاحظة: '],
-    ]
-  : [
-      ['status=Verified', 'Status: Verified'],
-      ['status=Flagged', 'Status: Flagged'],
-      ['status=Rejected', 'Status: Rejected'],
-      ['note=', 'Note: '],
-    ];
-    
-      for (const [from, to] of replacements) {
+      const exactReplacements = currentLang === 'ar'
+        ? [
+            ['Queued for background verification.', 'في قائمة الانتظار للفحص التلقائي'],
+            ['Submission archived by admin.', 'تمت أرشفة الطلب بواسطة المشرف'],
+            ['Submission restored from archive by admin.', 'تمت استعادة الطلب من الأرشيف بواسطة المشرف'],
+            ['Marked Flagged on startup because a previous background verification did not finish.', 'تم تعليقه عند التشغيل لأن الفحص السابق لم يكتمل'],
+            ['Credential is already verified for another submission.', 'الشهادة معتمدة مسبقاً لطلب آخر'],
+            ['status=Pending', 'الحالة: قيد التحقق'],
+            ['status=Verified', 'الحالة: موثّق'],
+            ['status=Flagged', 'الحالة: معلّق'],
+            ['status=Rejected', 'الحالة: مرفوض'],
+            ['note=', 'ملاحظة: '],
+          ]
+        : [
+            ['status=Pending', 'Status: Pending'],
+            ['status=Verified', 'Status: Verified'],
+            ['status=Flagged', 'Status: Flagged'],
+            ['status=Rejected', 'Status: Rejected'],
+            ['note=', 'Note: '],
+          ];
+
+      for (const [from, to] of exactReplacements) {
         details = details.split(from).join(to);
+      }
+
+      if (currentLang === 'ar') {
+        details = details.replace(
+          /^Queued manual re-verification \(attempt (\d+)\/(\d+)\)\.?$/,
+          (_, cur, max) => `تمت جدولة إعادة التحقق اليدوي (المحاولة ${cur}/${max})`
+        );
       }
 
       return details ? `${actionText} — ${details}` : actionText;
@@ -512,7 +587,10 @@
       checkHealth();
       renderTable();
       if (activeSubmissionId && !document.getElementById('detail-modal').classList.contains('hidden')) {
-        openSubmissionModal(activeSubmissionId);
+        const sub = allSubmissions.find(s => s.id === activeSubmissionId);
+        if (sub) {
+          renderSubmissionModal(sub, auditLogsCache.get(activeSubmissionId) || []);
+        }
       }
     }
 
@@ -526,15 +604,17 @@
       document.getElementById('view-student').classList.toggle('hidden', !isStudent);
       document.getElementById('view-admin').classList.toggle('hidden', isStudent);
       document.getElementById('tab-student').className = isStudent
-        ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition'
-        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+      ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition'
+      : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
       document.getElementById('tab-admin').className = !isStudent
-        ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition flex items-center gap-1.5'
-        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-1.5';
-
+      ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition flex items-center gap-1.5'
+      : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-1.5';
+      
       syncAdminVisibility();
       if (!isStudent && getToken()) {
         loadSubmissions();
+      } else {
+        syncPolling();
       }
     }
 
@@ -575,8 +655,11 @@
       document.getElementById('stat-verified').textContent = '0';
       document.getElementById('stat-flagged').textContent = '0';
       closeModal();
+      stopPolling();
       checkHealth();
       showToast(currentLang === 'ar' ? 'تم تسجيل الخروج' : 'Logged out', 'info');
+      auditLogsCache.clear();
+      watchedPendingIds.clear();
     }
 
     function detectProviderText(url) {
@@ -610,12 +693,15 @@
 
     async function loadSubmissions() {
       if (!getToken()) return;
+      const includeArchived = document.getElementById('include-archived-toggle')?.checked;
+      const query = includeArchived ? '?include_archived=true' : '';
       try {
-        const res = await fetch('/api/submissions', {
+        const res = await fetch(`/api/submissions${query}`, {
           headers: { ...authHeaders() },
         });
         if (res.status === 401) {
           setToken(null);
+          stopPolling();
           showToast(currentLang === 'ar' ? 'انتهت الجلسة، أعد تسجيل الدخول' : 'Session expired, please sign in again', 'warning');
           return;
         }
@@ -623,7 +709,147 @@
         allSubmissions = await res.json();
         updateStats();
         renderTable();
+        syncPolling();
         checkHealth();
+      } catch (err) {
+        showToast(err.message, 'warning');
+      }
+    }
+    
+    function hasPendingSubmissions() {
+      return allSubmissions.some(s => s.status === 'Pending');
+    }
+
+    function syncPolling() {
+      const shouldPoll =
+        Boolean(getToken()) &&
+        !document.hidden &&
+        !document.getElementById('view-admin').classList.contains('hidden') &&
+        hasPendingSubmissions();
+
+      if (shouldPoll && !pollTimerId) {
+        pollTimerId = setInterval(pollSubmissions, 2500);
+      } else if (!shouldPoll && pollTimerId) {
+        clearInterval(pollTimerId);
+        pollTimerId = null;
+      }
+    }
+
+    async function pollSubmissions() {
+      if (isPolling || !getToken() || document.hidden) return;
+      isPolling = true;
+      try {
+        const includeArchived = document.getElementById('include-archived-toggle')?.checked;
+        const query = includeArchived ? '?include_archived=true' : '';
+        const res = await fetch(`/api/submissions${query}`, {
+          headers: { ...authHeaders() },
+        });
+        if (res.status === 401) {
+          stopPolling();
+          setToken(null);
+          return;
+        }
+        if (!res.ok) return;
+
+        const nextSubmissions = await res.json();
+        const prevById = new Map(allSubmissions.map(s => [s.id, s]));
+        const changedIds = [];
+
+        for (const next of nextSubmissions) {
+          const prev = prevById.get(next.id);
+          if (
+            prev &&
+            (prev.status !== next.status ||
+              prev.verification_attempts !== next.verification_attempts ||
+              prev.flag_reason !== next.flag_reason)
+          ) {
+            changedIds.push(next.id);
+            if (prev.status === 'Pending' && next.status !== 'Pending' && watchedPendingIds.has(next.id)) {
+              watchedPendingIds.delete(next.id);
+              showToast(
+                currentLang === 'ar'
+                  ? `اكتمل التحقق للطلب #${next.id} (${statusLabel(next.status)})`
+                  : `Verification finished for #${next.id} (${statusLabel(next.status)})`,
+                next.status === 'Verified' ? 'success' : 'info'
+              );
+            }
+          }
+        }
+
+        allSubmissions = nextSubmissions;
+        updateStats();
+        renderTable();
+
+        if (changedIds.length) {
+          for (const id of changedIds) auditLogsCache.delete(id);
+          const modalOpen = !document.getElementById('detail-modal').classList.contains('hidden');
+          if (modalOpen && activeSubmissionId && changedIds.includes(activeSubmissionId)) {
+            await openSubmissionModal(activeSubmissionId, { forceRefresh: true, resetNote: false });
+          }
+        }
+      } catch (_) {
+        // Ignore transient poll errors; next tick will retry
+      } finally {
+        isPolling = false;
+        syncPolling();
+      }
+    }
+
+    function stopPolling() {
+      if (pollTimerId) {
+        clearInterval(pollTimerId);
+        pollTimerId = null;
+      }
+    }
+
+    async function reverifySubmission() {
+      if (!activeSubmissionId || !getToken()) return;
+      const id = activeSubmissionId;
+      try {
+        const res = await fetch(`/api/submissions/${activeSubmissionId}/reverify`, {
+          method: 'POST',
+          headers: { ...authHeaders() },
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        auditLogsCache.delete(id);
+        watchedPendingIds.add(id);
+        await loadSubmissions();
+        if (activeSubmissionId === id && allSubmissions.some(s => s.id === id)) {
+          await openSubmissionModal(id, { forceRefresh: true, resetNote: true });
+        }
+        showToast(currentLang === 'ar' ? 'تمت جدولة إعادة التحقق' : 'Re-verification queued', 'success');
+      } catch (err) {
+        showToast(err.message, 'warning');
+      }
+    }
+  
+    async function toggleArchiveSubmission() {
+      if (!activeSubmissionId || !getToken()) return;
+      const id = activeSubmissionId;
+      const sub = allSubmissions.find(s => s.id === activeSubmissionId);
+      if (!sub) return;
+      const action = sub.archived_at ? 'restore' : 'archive';
+      try {
+        const res = await fetch(`/api/submissions/${activeSubmissionId}/${action}`, {
+          method: 'POST',
+          headers: { ...authHeaders() },
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        auditLogsCache.delete(id);
+        await loadSubmissions();
+        if (activeSubmissionId === id && allSubmissions.some(s => s.id === id)) {
+          await openSubmissionModal(id, { forceRefresh: true, resetNote: true });
+        } else if (activeSubmissionId === id) {
+          closeModal();
+        }
+        showToast(
+          action === 'archive'
+            ? (currentLang === 'ar' ? 'تم أرشفة الطلب' : 'Submission archived')
+            : (currentLang === 'ar' ? 'تم استعادة الطلب' : 'Submission restored'),
+          'success'
+        );
       } catch (err) {
         showToast(err.message, 'warning');
       }
@@ -663,7 +889,7 @@
       }
       empty.classList.add('hidden');
       tbody.innerHTML = rows.map(s => `
-        <tr onclick="openSubmissionModal(${s.id})" class="hover:bg-slate-50 cursor-pointer transition align-top">
+        <tr onclick="openSubmissionModal(${s.id}, { resetNote: true })" class="hover:bg-slate-50 cursor-pointer transition align-top">
           <td class="py-3 px-4 font-mono text-xs text-slate-500 whitespace-nowrap" dir="ltr">#${s.id}</td>
           <td class="py-3 px-4">
             <div class="font-semibold text-slate-900" dir="auto">${esc(s.student_name)}</div>
@@ -674,7 +900,7 @@
             <div class="text-xs text-slate-500 mt-0.5" dir="auto">${esc(s.provider)} · ${esc(s.official_issuer || '—')}</div>
           </td>
           <td class="py-3 px-4 text-xs font-semibold whitespace-nowrap" dir="ltr">${s.name_similarity ?? 0}%</td>
-          <td class="py-3 px-4 whitespace-nowrap">${badgeHtml(s.status)}</td>
+          <td class="py-3 px-4 whitespace-nowrap">${badgeHtml(s.status, s.archived_at)}</td>
           <td class="py-3 px-4 whitespace-nowrap">
             <button type="button" class="px-3 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold">${d.openBtn}</button>
           </td>
@@ -728,25 +954,27 @@
       }
     }
 
-    async function openSubmissionModal(id) {
-      if (!getToken()) return;
-      activeSubmissionId = id;
-      const sub = allSubmissions.find(s => s.id === id);
-      if (!sub) return;
+function renderSubmissionModal(sub, logs = [], { resetNote = false } = {}) {
+      const d = i18n[currentLang];
+      const isArchived = Boolean(sub.archived_at);
+      const archiveBtn = document.getElementById('archive-toggle-btn');
+      archiveBtn.textContent = isArchived ? d.btnRestore : d.btnArchive;
 
+      const reverifyBtn = document.getElementById('reverify-btn');
       document.getElementById('modal-sub-id').textContent = `#${sub.id}`;
-      document.getElementById('modal-title').innerHTML = `<bdi dir="ltr">${esc(sub.student_name)}</bdi> — ${esc(statusLabel(sub.status))}`;
-      document.getElementById('admin-note-input').value = '';
+      document.getElementById('modal-title').innerHTML = `<bdi dir="auto">${esc(sub.student_name)}</bdi> — ${esc(statusLabel(sub.status))}`;
+      const noteInput = document.getElementById('admin-note-input');
+      if (resetNote) {
+        noteInput.value = '';
+      }
 
-      let logs = [];
-      try {
-        const r = await fetch(`/api/submissions/${id}/logs`, {
-          headers: { ...authHeaders() },
-        });
-        if (r.ok) logs = await r.json();
-      } catch (_) {}
+      reverifyBtn.disabled = isArchived || sub.status === 'Pending';
+      reverifyBtn.classList.toggle('opacity-50', reverifyBtn.disabled);
+      reverifyBtn.classList.toggle('cursor-not-allowed', reverifyBtn.disabled);
 
-      const rawJson = typeof sub.raw_payload === 'string' ? sub.raw_payload : JSON.stringify(sub.raw_payload || {}, null, 2);
+      const rawJson = typeof sub.raw_payload === 'string'
+        ? sub.raw_payload
+        : JSON.stringify(sub.raw_payload || {}, null, 2);
 
       document.getElementById('modal-body').innerHTML = `
         <div class="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
@@ -754,6 +982,12 @@
           <div><span class="text-slate-500">${currentLang === 'ar' ? 'المنصة:' : 'Provider:'}</span> <strong dir="auto">${esc(sub.provider)}</strong></div>
           <div><span class="text-slate-500">${currentLang === 'ar' ? 'المستلم:' : 'Recipient:'}</span> <strong dir="auto">${esc(sub.official_recipient || '—')}</strong> <span dir="ltr">(${sub.name_similarity ?? 0}%)</span></div>
           <div><span class="text-slate-500">${currentLang === 'ar' ? 'الجهة المانحة:' : 'Issuer:'}</span> <strong dir="auto">${esc(sub.official_issuer || '—')}</strong></div>
+          <div class="col-span-2 break-all">
+            <span class="text-slate-500">${currentLang === 'ar' ? 'الرابط المرسل:' : 'Submitted link:'}</span>
+            ${/^https:\/\//i.test(sub.verification_url || '')
+              ? `<a href="${esc(sub.verification_url)}" target="_blank" rel="noopener noreferrer" dir="ltr" class="text-blue-600 underline">${esc(sub.verification_url)}</a>`
+              : `<span dir="ltr">${esc(sub.verification_url)}</span>`}
+          </div>
           <div class="col-span-2">
             <div>
               <span class="text-slate-500">${currentLang === 'ar' ? 'السبب:' : 'Reason:'}</span>
@@ -773,9 +1007,9 @@
             ${logs.length ? logs.map(l => `
               <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
                 <div class="font-semibold" dir="auto">${esc(formatAuditEntry(l))}</div>
-                <div class="text-[11px] text-slate-400" dir="ltr">${esc(l.created_at || '')}</div>
+                <div class="text-[11px] text-slate-400" dir="ltr">${esc(formatTimestamp(l.created_at))}</div>
               </div>
-            `).join('') : `<div class="text-slate-400">${currentLang === 'ar' ? 'لا توجد سجلات تدقيق.' : 'No audit entries.'}</div>`}
+            `).join('') : `<div class="text-slate-400">${currentLang === 'ar' ? 'لا يوجد سجلات تدقيق.' : 'No audit entries.'}</div>`}
           </div>
         </div>
 
@@ -788,6 +1022,35 @@
       document.getElementById('detail-modal').classList.remove('hidden');
     }
 
+    async function openSubmissionModal(id, { forceRefresh = false, resetNote = false } = {}) {
+      if (!getToken()) return;
+      const sub = allSubmissions.find(s => s.id === id);
+      activeSubmissionId = id;
+      if (!sub) return;
+
+      const seq = ++modalFetchSeq;
+      const cachedLogs = auditLogsCache.get(id);
+      renderSubmissionModal(sub, cachedLogs || [], { resetNote });
+
+      if (cachedLogs && !forceRefresh) return;
+
+      let logs = [];
+      try {
+        const r = await fetch(`/api/submissions/${id}/logs`, {
+          headers: { ...authHeaders() },
+        });
+        if (r.ok) logs = await r.json();
+      } catch (_) {}
+
+      if (seq !== modalFetchSeq || activeSubmissionId !== id) return;
+      auditLogsCache.set(id, logs);
+
+      const latestSub = allSubmissions.find(s => s.id === id);
+      if (latestSub && !document.getElementById('detail-modal').classList.contains('hidden')) {
+        renderSubmissionModal(latestSub, logs, { resetNote });
+      }
+    }
+
     function closeModal() {
       document.getElementById('detail-modal').classList.add('hidden');
       activeSubmissionId = null;
@@ -795,6 +1058,7 @@
 
     async function setSubmissionStatus(status) {
       if (!activeSubmissionId || !getToken()) return;
+      const id = activeSubmissionId;
       const note = document.getElementById('admin-note-input').value.trim();
       try {
         const res = await fetch(`/api/submissions/${activeSubmissionId}/status`, {
@@ -807,9 +1071,12 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        auditLogsCache.delete(id);
         await loadSubmissions();
-        await openSubmissionModal(activeSubmissionId);
-        showToast(`#${activeSubmissionId} → ${statusLabel(status)}`, 'success');
+        if (activeSubmissionId === id && allSubmissions.some(s => s.id === id)) {
+          await openSubmissionModal(id, { forceRefresh: true, resetNote: true });
+        }
+        showToast(`#${id} → ${statusLabel(status)}`, 'success');
       } catch (err) {
         showToast(err.message, 'warning');
       }
@@ -817,16 +1084,27 @@
 
     function statusLabel(status) {
       const d = i18n[currentLang];
+      if (status === 'Pending') return d.statusPending;
       if (status === 'Verified') return d.statusVerified;
       if (status === 'Flagged') return d.statusFlagged;
       return d.statusRejected;
     }
 
-    function badgeHtml(status) {
+    function badgeHtml(status, archivedAt = null) {
+      const d = i18n[currentLang];
       const label = statusLabel(status);
-      if (status === 'Verified') return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">${label}</span>`;
-      if (status === 'Flagged') return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">${label}</span>`;
-      return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">${label}</span>`;
+      let pill;
+      if (status === 'Pending') {
+        pill = `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">${label}</span>`;
+      } else if (status === 'Verified') {
+        pill = `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">${label}</span>`;
+      } else if (status === 'Flagged') {
+        pill = `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">${label}</span>`;
+      } else {
+        pill = `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">${label}</span>`;
+      }
+      if (!archivedAt) return pill;
+      return `${pill} <span class="ms-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">${d.archivedBadge}</span>`;
     }
 
     function esc(v) {
@@ -851,6 +1129,14 @@
         verifyForm.addEventListener('focusin', resetReceiptNotice);
         verifyForm.addEventListener('input', resetReceiptNotice);
       }
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && getToken() && !document.getElementById('view-admin').classList.contains('hidden')) {
+          pollSubmissions();
+        } else {
+          syncPolling();
+        }
+      });
 
       syncAdminVisibility();
       updateProviderPill('');
