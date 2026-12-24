@@ -2,6 +2,14 @@
 
 A FastAPI web application for submitting and verifying digital credentials from **Credly**, **Accredible**, and **Microsoft Learn**, with a bilingual (English/Arabic) student submission portal and an admin review dashboard.
 
+## Screanshots
+<img width="1670" height="860" alt="image" src="https://github.com/user-attachments/assets/b40299dd-03b9-417b-9265-3fe3018afbb3" />
+
+<img width="1670" height="860" alt="image" src="https://github.com/user-attachments/assets/8c2d7aa8-377f-4bba-b887-204163beff82" />
+
+<img width="1670" height="860" alt="image" src="https://github.com/user-attachments/assets/86d6c9c1-918e-44de-a132-a8da36160671" />
+
+
 ## Features
 - **Student Portal:** Submit a student ID, full name, and public credential URL for verification.
 
